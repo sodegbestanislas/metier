@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quiz Interactif</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',sans-serif;background:linear-gradient(135deg,#667eea,#764ba2);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+.card{background:#fff;border-radius:20px;padding:36px;max-width:560px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.2)}
+.screen{display:none}
+.screen.active{display:block}
+/* Start screen */
+.start-icon{font-size:56px;text-align:center;margin-bottom:16px}
+.start-title{font-size:28px;font-weight:700;text-align:center;margin-bottom:8px;color:#1a1a2e}
+.start-sub{text-align:center;color:#666;font-size:15px;margin-bottom:32px}
+.topic-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:28px}
+.topic-btn{padding:14px;background:#f8f9fa;border:2px solid #e9ecef;border-radius:12px;cursor:pointer;text-align:center;transition:all .2s;font-size:14px}
+.topic-btn.selected{background:#ede9fe;border-color:#7c3aed;color:#7c3aed;font-weight:600}
+.start-btn{width:100%;padding:14px;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;border:none;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer;transition:opacity .2s}
+.start-btn:hover{opacity:.9}
+/* Quiz screen */
+.progress-bar{background:#e9ecef;border-radius:10px;height:8px;margin-bottom:8px;overflow:hidden}
+.progress-fill{height:100%;background:linear-gradient(135deg,#667eea,#764ba2);border-radius:10px;transition:width .4s}
+.q-meta{display:flex;justify-content:space-between;font-size:13px;color:#888;margin-bottom:24px}
+.question{font-size:20px;font-weight:700;color:#1a1a2e;margin-bottom:24px;line-height:1.4}
+.options{display:flex;flex-direction:column;gap:10px}
+.option{padding:14px 18px;background:#f8f9fa;border:2px solid #e9ecef;border-radius:12px;cursor:pointer;font-size:15px;transition:all .2s;text-align:left;width:100%}
+.option:hover:not(.locked){background:#ede9fe;border-color:#7c3aed}
+.option.correct{background:#d1fae5;border-color:#10b981;color:#065f46}
+.option.wrong{background:#fee2e2;border-color:#ef4444;color:#991b1b}
+.option.reveal{background:#d1fae5;border-color:#10b981;color:#065f46}
+.option.locked{cursor:default}
+.explanation{background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:14px;margin-top:16px;font-size:14px;color:#0369a1;display:none}
+.next-btn{width:100%;padding:12px;margin-top:16px;background:#1a1a2e;color:#fff;border:none;border-radius:10px;font-size:15px;cursor:pointer;display:none;transition:opacity .2s}
+.next-btn:hover{opacity:.85}
+/* Result screen */
+.result-score{font-size:64px;font-weight:800;text-align:center;background:linear-gradient(135deg,#667eea,#764ba2);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin:16px 0 8px}
+.result-msg{text-align:center;font-size:18px;color:#444;margin-bottom:28px}
+.result-details{background:#f8f9fa;border-radius:12px;padding:16px;margin-bottom:24px}
+.r-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee;font-size:14px}
+.r-row:last-child{border-bottom:none;font-weight:700}
+.retry-btn{width:100%;padding:14px;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;border:none;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="card">
+
+  <!-- Start -->
+  <div class="screen active" id="s-start">
+    <div class="start-icon">🧠</div>
+    <h1 class="start-title">Quiz Interactif</h1>
+    <p class="start-sub">Choisissez un thème et testez vos connaissances !</p>
+    <div class="topic-grid" id="topic-grid"></div>
+    <button class="start-btn" onclick="startQuiz()">Commencer le Quiz →</button>
+  </div>
+
+  <!-- Quiz -->
+  <div class="screen" id="s-quiz">
+    <div class="progress-bar"><div class="progress-fill" id="prog-fill" style="width:0%"></div></div>
+    <div class="q-meta"><span id="q-num"></span><span id="q-timer">⏱ <span id="timer-val">15</span>s</span></div>
+    <div class="question" id="question-text"></div>
+    <div class="options" id="options-container"></div>
+    <div class="explanation" id="explanation"></div>
+    <button class="next-btn" id="next-btn" onclick="nextQuestion()">Question suivante →</button>
+  </div>
+
+  <!-- Result -->
+  <div class="screen" id="s-result">
+    <div class="start-icon">🏆</div>
+    <div class="result-score" id="res-score"></div>
+    <div class="result-msg" id="res-msg"></div>
+    <div class="result-details">
+      <div class="r-row"><span>Bonnes réponses</span><span id="r-correct" style="color:#10b981"></span></div>
+      <div class="r-row"><span>Mauvaises réponses</span><span id="r-wrong" style="color:#ef4444"></span></div>
+      <div class="r-row"><span>Temps moyen/question</span><span id="r-time"></span></div>
+      <div class="r-row"><span>Score final</span><span id="r-pct"></span></div>
+    </div>
+    <button class="retry-btn" onclick="showScreen('s-start')">Rejouer 🔄</button>
+  </div>
+
+</div>
+<script>
+const QUIZZES={
+  'Informatique 💻':[
+    {q:'Que signifie HTML ?',opts:['HyperText Markup Language','High Tech Modern Language','Home Tool Markup Language','HyperText Modern Links'],a:0,exp:'HTML est le langage de balisage standard pour créer des pages web.'},
+    {q:'Quelle balise HTML crée un lien ?',opts:['<link>','<a>','<href>','<url>'],a:1,exp:'La balise <a> (anchor) permet de créer des hyperliens.'},
+    {q:'CSS signifie...',opts:['Computer Style Sheets','Colorful Style Sheets','Cascading Style Sheets','Creative Style Sheets'],a:2,exp:'CSS (Cascading Style Sheets) gère la mise en forme des pages web.'},
+    {q:'Quelle méthode JS sélectionne un élément par son ID ?',opts:['querySelector','getElementById','getElement','findById'],a:1,exp:'document.getElementById() est la méthode classique pour cibler un élément par son ID.'},
+    {q:'Que retourne typeof null en JavaScript ?',opts:['"null"','"undefined"','"object"','"boolean"'],a:2,exp:'C\'est un bug historique de JS : typeof null retourne "object".'},
+  ],
+  'Géographie 🌍':[
+    {q:'Quelle est la capitale du Bénin ?',opts:['Cotonou','Porto-Novo','Parakou','Abomey'],a:1,exp:'Porto-Novo est la capitale officielle du Bénin, bien que Cotonou soit la plus grande ville.'},
+    {q:'Quel est le plus grand pays d\'Afrique ?',opts:['RDC','Soudan','Algérie','Niger'],a:2,exp:'L\'Algérie est le plus grand pays d\'Afrique avec 2 381 741 km².'},
+    {q:'Le Nil est le fleuve le plus long du monde. Combien mesure-t-il ?',opts:['4 000 km','5 500 km','6 650 km','7 000 km'],a:2,exp:'Le Nil mesure environ 6 650 km de longueur.'},
+    {q:'Dans quel continent se trouve le Brésil ?',opts:['Amérique du Nord','Amérique du Sud','Amérique Centrale','Antilles'],a:1,exp:'Le Brésil est situé en Amérique du Sud et est le plus grand pays du continent.'},
+    {q:'Combien y a-t-il de pays en Afrique ?',opts:['48','52','54','56'],a:2,exp:'L\'Afrique compte 54 pays reconnus par l\'ONU.'},
+  ],
+  'Sciences 🔬':[
+    {q:'Quelle est la formule chimique de l\'eau ?',opts:['HO','H2O','H3O','OH2'],a:1,exp:'L\'eau est composée de 2 atomes d\'hydrogène et 1 atome d\'oxygène.'},
+    {q:'Combien y a-t-il d\'os dans le corps humain adulte ?',opts:['186','206','256','306'],a:1,exp:'Le corps humain adulte possède 206 os.'},
+    {q:'Quelle planète est la plus proche du Soleil ?',opts:['Vénus','Terre','Mercure','Mars'],a:2,exp:'Mercure est la planète la plus proche du Soleil.'},
+    {q:'Qui a découvert la gravité ?',opts:['Einstein','Newton','Galilée','Tesla'],a:1,exp:'Isaac Newton a formulé la loi de la gravitation universelle en 1687.'},
+    {q:'Quelle est la vitesse de la lumière ?',opts:['200 000 km/s','300 000 km/s','400 000 km/s','500 000 km/s'],a:1,exp:'La lumière se déplace à environ 299 792 km/s dans le vide.'},
+  ],
+  'Culture 🎨':[
+    {q:'Qui a peint la Joconde ?',opts:['Michel-Ange','Raphael','Léonard de Vinci','Picasso'],a:2,exp:'La Joconde a été peinte par Léonard de Vinci vers 1503-1519.'},
+    {q:'Dans quel pays est né Mozart ?',opts:['Allemagne','Suisse','Autriche','Italie'],a:2,exp:'Wolfgang Amadeus Mozart est né à Salzbourg, en Autriche, le 27 janvier 1756.'},
+    {q:'Combien de cordes a une guitare classique ?',opts:['4','5','6','7'],a:2,exp:'La guitare classique possède 6 cordes.'},
+    {q:'Quel roman est écrit par Victor Hugo ?',opts:['Madame Bovary','Les Misérables','L\'Étranger','Germinal'],a:1,exp:'Les Misérables (1862) est l\'un des plus grands chefs-d\'œuvre de Victor Hugo.'},
+    {q:'Quel pays a inventé le cinéma ?',opts:['États-Unis','Grande-Bretagne','France','Allemagne'],a:2,exp:'Le cinéma a été inventé en France par les frères Lumière en 1895.'},
+  ],
+};
+
+const topics=Object.keys(QUIZZES);
+let selTopic=topics[0],qs=[],qi=0,score=0,timer,timeLeft=0,timeSpent=[];
+
+document.getElementById('topic-grid').innerHTML=topics.map(t=>`
+  <button class="topic-btn ${t===selTopic?'selected':''}" onclick="selectTopic('${t}',this)">${t}</button>`).join('');
+
+function selectTopic(t,btn){
+  selTopic=t;
+  document.querySelectorAll('.topic-btn').forEach(b=>b.classList.remove('selected'));
+  btn.classList.add('selected');
+}
+
+function startQuiz(){
+  qs=[...QUIZZES[selTopic]].sort(()=>Math.random()-.5);
+  qi=0;score=0;timeSpent=[];
+  showScreen('s-quiz');
+  showQuestion();
+}
+
+function showQuestion(){
+  const q=qs[qi];
+  document.getElementById('prog-fill').style.width=((qi/qs.length)*100)+'%';
+  document.getElementById('q-num').textContent=`Q${qi+1} / ${qs.length} — ${selTopic}`;
+  document.getElementById('question-text').textContent=q.q;
+  document.getElementById('options-container').innerHTML=q.opts.map((o,i)=>`
+    <button class="option" onclick="answer(${i})">${String.fromCharCode(65+i)}. ${o}</button>`).join('');
+  document.getElementById('explanation').style.display='none';
+  document.getElementById('next-btn').style.display='none';
+  startTimer();
+}
+
+function startTimer(){
+  timeLeft=15;
+  document.getElementById('timer-val').textContent=timeLeft;
+  clearInterval(timer);
+  timer=setInterval(()=>{
+    timeLeft--;
+    document.getElementById('timer-val').textContent=timeLeft;
+    if(timeLeft<=0){clearInterval(timer);answer(-1);}
+  },1000);
+}
+
+function answer(chosen){
+  clearInterval(timer);
+  timeSpent.push(15-timeLeft);
+  const q=qs[qi];
+  const opts=document.querySelectorAll('.option');
+  opts.forEach(o=>o.classList.add('locked'));
+  if(chosen===q.a){score++;opts[chosen].classList.add('correct');}
+  else{
+    if(chosen>=0)opts[chosen].classList.add('wrong');
+    opts[q.a].classList.add('reveal');
+  }
+  if(q.exp){document.getElementById('explanation').textContent='💡 '+q.exp;document.getElementById('explanation').style.display='block';}
+  document.getElementById('next-btn').style.display='block';
+  document.getElementById('next-btn').textContent=qi===qs.length-1?'Voir les résultats 🏆':'Question suivante →';
+}
+
+function nextQuestion(){
+  qi++;
+  if(qi<qs.length)showQuestion();
+  else showResult();
+}
+
+function showResult(){
+  const pct=Math.round(score/qs.length*100);
+  document.getElementById('res-score').textContent=score+'/'+qs.length;
+  document.getElementById('res-msg').textContent=pct>=80?'Excellent ! Tu maîtrises ce sujet 🎉':pct>=60?'Bien joué ! Continue comme ça 👍':pct>=40?'Pas mal, mais tu peux mieux faire 💪':'Continue à apprendre ! 📚';
+  document.getElementById('r-correct').textContent=score;
+  document.getElementById('r-wrong').textContent=qs.length-score;
+  const avg=timeSpent.length?Math.round(timeSpent.reduce((a,b)=>a+b,0)/timeSpent.length):0;
+  document.getElementById('r-time').textContent=avg+'s';
+  document.getElementById('r-pct').textContent=pct+'%';
+  showScreen('s-result');
+  saveResult(selTopic,score,qs.length);
+}
+
+function saveResult(topic,s,total){
+  const h=JSON.parse(localStorage.getItem('quiz_history')||'[]');
+  h.unshift({topic,score:s,total,date:new Date().toISOString()});
+  localStorage.setItem('quiz_history',JSON.stringify(h.slice(0,50)));
+}
+
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+</script>
+</body>
+</html>
